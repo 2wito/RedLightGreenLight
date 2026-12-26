@@ -1,0 +1,135 @@
+:root {
+  --ground: #dbe2e5;
+  --asphalt: #3d464b;
+  --paint: #f4f6f5;
+  --ink: #1c272c;
+  --muted: #4d5b62;
+  --sign-blue: #0b4da0;
+  --works-orange: #f39a1e;
+  --alarm-red: #c4261d;
+  --lit-red: #ff6a5e;
+  --lit-yellow: #ffc020;
+  --lit-green: #2fd07f;
+
+  /* Bahnschrift is DIN, the road sign face. Hebrew falls to the next font. */
+  font-family: Bahnschrift, "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+  min-height: 100vh;
+}
+
+#map { align-self: start; position: sticky; top: 0; }
+#map svg { display: block; width: 100%; height: 100vh; transition: filter .3s; }
+.offline :is(#map svg, .sign) { filter: grayscale(1) opacity(.45); }
+
+.asphalt { fill: var(--asphalt); }
+.line { stroke: var(--paint); stroke-width: 2; opacity: .75; }
+.solid { stroke-width: 4; }
+.dashed { stroke-dasharray: 16 14; }
+.stop { stroke: var(--paint); stroke-width: 7; }
+
+.signal circle { fill: #14191b; stroke-width: 3; }
+.signal path { fill: none; stroke-width: 3.5; }
+/* Green and yellow are filled, red is only an outline: not color alone. */
+.signal[data-light="red"] :is(circle, path) { stroke: var(--lit-red); }
+.signal[data-light="green"] circle { fill: var(--lit-green); stroke: var(--lit-green); }
+.signal[data-light="yellow"] circle { fill: var(--lit-yellow); stroke: var(--lit-yellow); }
+.signal:is([data-light="green"], [data-light="yellow"]) path { stroke: #14191b; }
+
+.car { fill: #aebcc3; opacity: 0; transition: opacity .25s; }
+.ambulance { visibility: hidden; }
+.ambulance rect { fill: #fff; stroke: var(--lit-red); stroke-width: 3; }
+.ambulance path { stroke: var(--alarm-red); stroke-width: 5; }
+.car.shown { opacity: 1; }
+.ambulance.shown { visibility: visible; }
+
+.count, .approach-name { text-anchor: middle; dominant-baseline: central; }
+.count { fill: var(--paint); font-size: 25px; font-weight: 600; }
+.approach-name { fill: var(--ink); font-size: 30px; font-weight: 600; }
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  padding: 1.5rem;
+}
+
+.sign {
+  padding: 1.1rem 1.25rem 1.25rem;
+  border-radius: 14px;
+  color: #fff;
+  background: var(--sign-blue);
+  box-shadow: inset 0 0 0 4px var(--sign-blue), inset 0 0 0 7px #fff;
+  min-height: 11.5rem;
+}
+.sign[data-mode="fixed"] {
+  color: var(--ink);
+  background: var(--works-orange);
+  box-shadow: inset 0 0 0 4px var(--works-orange), inset 0 0 0 7px var(--ink);
+}
+.sign[data-mode="emergency"] {
+  background: var(--alarm-red);
+  box-shadow: inset 0 0 0 4px var(--alarm-red), inset 0 0 0 7px #fff;
+}
+.sign p { line-height: 1.45; }
+.sign h1 { margin: .3rem 0 .5rem; font-size: 1.75rem; line-height: 1.2; text-wrap: balance; }
+
+.alert { padding: .75rem 1rem; border-inline-start: 5px solid var(--alarm-red); background: #fff; }
+
+h2 { margin-bottom: .6rem; font-size: 1.1rem; }
+form, .row { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+label { display: grid; gap: .25rem; font-size: .9rem; color: var(--muted); }
+
+select, button {
+  min-height: 2.6rem;
+  padding: 0 .85rem;
+  border: 1px solid #7d8b92;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink);
+  background: #fff;
+}
+button { cursor: pointer; font-weight: 600; }
+button:hover { background: #eef2f3; }
+.urgent { border-color: var(--alarm-red); color: #fff; background: var(--alarm-red); }
+.urgent:hover { background: #a51d15; }
+:focus-visible { outline: 3px solid var(--sign-blue); outline-offset: 2px; }
+
+ul, ol { padding: 0; list-style: none; }
+#emergencies li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: .6rem;
+}
+#decisions li {
+  display: grid;
+  grid-template-columns: 5rem 1fr auto;
+  align-items: baseline;
+  column-gap: .75rem;
+  padding: .5rem 0;
+  border-top: 1px solid #b9c4c9;
+}
+#decisions time, .seconds, .reason { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seconds { grid-area: 1 / 3; }
+.reason { grid-area: 2 / 2; font-size: .9rem; }
+
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  #map { position: static; }
+  #map svg { height: auto; }
+  .side { padding: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

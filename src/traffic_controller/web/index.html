@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>בקר רמזורים</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <figure id="map"></figure>
+
+    <div class="side">
+      <section class="sign" id="sign" data-mode="fixed">
+        <p id="mode">מתחבר לבקר</p>
+        <h1 id="headline">ממתין לנתונים</h1>
+        <p id="detail"></p>
+      </section>
+
+      <p class="alert" id="alert" role="alert" hidden></p>
+
+      <section>
+        <h2>רכב חירום</h2>
+        <form id="emergency-form">
+          <label>מגיע מכיוון
+            <select name="approach">
+              <option value="north">צפון</option>
+              <option value="east">מזרח</option>
+              <option value="south">דרום</option>
+              <option value="west">מערב</option>
+            </select>
+          </label>
+          <label>נוסע
+            <select name="turn">
+              <option value="through">ישר</option>
+              <option value="left">שמאלה</option>
+              <option value="right">ימינה</option>
+            </select>
+          </label>
+          <button class="urgent">פתח לו ירוק</button>
+        </form>
+        <ul id="emergencies"></ul>
+      </section>
+
+      <section id="demo" hidden>
+        <h2>תנועת הדגמה</h2>
+        <div class="row">
+          <label>עומס
+            <select id="profile">
+              <option value="quiet">שקט</option>
+              <option value="balanced">מאוזן</option>
+              <option value="north-south rush">עומס צפון–דרום</option>
+              <option value="one-sided rush">עומס מצפון</option>
+              <option value="overload">עומס יתר</option>
+            </select>
+          </label>
+          <button id="sensors" type="button">נתק חיישנים</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>החלטות אחרונות</h2>
+        <p id="no-decisions">עוד לא התקבלו החלטות.</p>
+        <ol id="decisions"></ol>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
