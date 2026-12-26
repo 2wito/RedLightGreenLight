@@ -9,8 +9,31 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <div id="alerts" role="alert"></div>
   <main>
-    <figure id="map"></figure>
+    <div class="maps">
+      <p id="verdict" class="demo-only"></p>
+      <section>
+        <h2 class="demo-only">הצומת החכם</h2>
+        <p class="light demo-only" id="smart-light"></p>
+        <figure id="map"></figure>
+        <dl class="stats demo-only" id="smart-stats">
+          <div><dt>ממתינים עכשיו</dt><dd></dd></div>
+          <div><dt>המתנה ממוצעת, בשניות</dt><dd></dd></div>
+          <div><dt>עברו</dt><dd></dd></div>
+        </dl>
+      </section>
+      <section class="demo-only">
+        <h2>צומת רגיל, זמנים קבועים</h2>
+        <p class="light" id="fixed-light"></p>
+        <figure id="fixed-map"></figure>
+        <dl class="stats" id="fixed-stats">
+          <div><dt>ממתינים עכשיו</dt><dd></dd></div>
+          <div><dt>המתנה ממוצעת, בשניות</dt><dd></dd></div>
+          <div><dt>עברו</dt><dd></dd></div>
+        </dl>
+      </section>
+    </div>
 
     <div class="side">
       <section class="sign" id="sign" data-mode="fixed">
@@ -44,7 +67,7 @@
         <ul id="emergencies"></ul>
       </section>
 
-      <section id="demo" hidden>
+      <section class="demo-only">
         <h2>תנועת הדגמה</h2>
         <div class="row">
           <label>עומס
@@ -56,8 +79,18 @@
               <option value="overload">עומס יתר</option>
             </select>
           </label>
+          <label>תאונה
+            <select id="blocked">
+              <option value="">אין</option>
+              <option value="north">חוסמת את צפון</option>
+              <option value="east">חוסמת את מזרח</option>
+              <option value="south">חוסמת את דרום</option>
+              <option value="west">חוסמת את מערב</option>
+            </select>
+          </label>
           <button id="sensors" type="button">נתק חיישנים</button>
         </div>
+        <p class="hint">התראה על תאונה מופיעה אחרי כמה דקות בלי תנועה.</p>
       </section>
 
       <section>

@@ -62,6 +62,7 @@ class TrafficController:
         self._machine = SignalMachine(settings.timings, now)
         self._waits = WaitTracker(now)
         self._shown_green: frozenset[Movement] = frozenset()
+        self._is_display_known = True
 
     @property
     def mode(self) -> ControlMode:
@@ -83,7 +84,10 @@ class TrafficController:
         return self._emergencies.requests
 
     def report_emergency(self, request: EmergencyRequest) -> bool:
-        """False if this vehicle was already reported."""
+        """False if this vehicle was already reported.
+
+        Raises EmergencyQueueFullError when too many vehicles are waiting.
+        """
         return self._emergencies.add(request)
 
     def clear_emergency(self, vehicle_id: str) -> bool:
@@ -94,6 +98,9 @@ class TrafficController:
         self, vehicles: Mapping[Movement, int] | None, now: float
     ) -> SignalFrame:
         """Run one control step. `vehicles` is None without trusted data."""
+        if not self._is_display_known:
+            # A command was lost, so the clearance starts from this moment.
+            return self.force_all_red(now)
         self._waits.mark_green(self._shown_green, now)
         self._machine.tick(now)
         emergency = self._emergencies.active(now)
@@ -103,14 +110,16 @@ class TrafficController:
             self._run_normal_control(vehicles, now)
         return self._show_lights(now)
 
-    def force_all_red(self, now: float) -> None:
+    def force_all_red(self, now: float) -> SignalFrame:
         """Stop all traffic at once. The next tick starts control again."""
         self._machine.force_all_red(now)
-        self._show_lights(now)
+        return self._show_lights(now)
 
     def _show_lights(self, now: float) -> SignalFrame:
         frame = self._build_safe_frame(now)
+        self._is_display_known = False
         self._signals.apply(frame)
+        self._is_display_known = True
         self._shown_green = _green_movements(frame)
         return frame
 

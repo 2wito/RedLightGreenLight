@@ -10,6 +10,14 @@ from traffic_controller.domains.prioritization.models import SelectionReason
 from traffic_controller.shared.movements import Movement
 
 
+# A mistake in the settings must not remove the clearance between phases.
+_SHORTEST_SAFE_SECONDS = {
+    "min_green_seconds": 5,
+    "yellow_seconds": 3,
+    "all_red_seconds": 1,
+}
+
+
 class Light(Enum):
     RED = "red"
     YELLOW = "yellow"
@@ -56,5 +64,7 @@ class SignalTimings:
     all_red_seconds: float = 2
 
     def __post_init__(self) -> None:
-        if not all(isfinite(v) and v > 0 for v in vars(self).values()):
-            raise ValueError("signal timings must be positive numbers")
+        for name, shortest in _SHORTEST_SAFE_SECONDS.items():
+            seconds = getattr(self, name)
+            if not isfinite(seconds) or seconds < shortest:
+                raise ValueError(f"{name} must be at least {shortest}")

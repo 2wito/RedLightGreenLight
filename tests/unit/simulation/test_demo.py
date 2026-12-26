@@ -1,8 +1,13 @@
+import asyncio
+
 import pytest
 
 from traffic_controller.domains.control.models import Light
-from traffic_controller.shared.movements import ALL_MOVEMENTS
+from traffic_controller.domains.control.settings import ControlSettings
+from traffic_controller.domains.intersection.phases import Phase
+from traffic_controller.shared.movements import ALL_MOVEMENTS, Approach
 from traffic_controller.simulation.demo import MAX_QUEUE, DemoTraffic
+from traffic_controller.simulation.street import Street, StreetStats
 
 RED = {movement: Light.RED for movement in ALL_MOVEMENTS}
 GREEN = {movement: Light.GREEN for movement in ALL_MOVEMENTS}
@@ -21,7 +26,11 @@ class Bench:
         self.readings = []
         self.clock = FakeClock()
         self.demo = DemoTraffic(
-            self.readings.append, lambda: self.lights, self.clock, seed=1
+            self.readings.append,
+            lambda: self.lights,
+            self.clock,
+            ControlSettings(),
+            seed=1,
         )
 
     def run(self, seconds):
@@ -87,3 +96,103 @@ def test_queues_stay_below_the_sensor_limit(bench):
     bench.run(3600)
 
     assert max(bench.readings[-1].vehicles.values()) == MAX_QUEUE
+
+
+def test_arrivals_match_the_profile(bench):
+    bench.demo.select_profile("quiet")  # 400 vehicles an hour in total
+    bench.run(600)
+
+    assert 45 < bench.queued() < 90
+
+
+def test_run_keeps_going_after_a_failed_step(bench, monkeypatch):
+    monkeypatch.setattr("traffic_controller.simulation.demo._STEP_SECONDS", 0)
+    steps = []
+
+    def step():
+        steps.append(1)
+        if len(steps) == 1:
+            raise RuntimeError("one bad step")
+
+    async def scenario():
+        bench.demo.step = step
+        task = asyncio.create_task(bench.demo.run())
+        while len(steps) < 3:
+            await asyncio.sleep(0)
+        task.cancel()
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+
+
+def test_a_long_demo_does_not_fill_the_memory(bench):
+    bench.lights = GREEN
+    bench.run(600)
+
+    assert bench.demo.smart._road.finished_waits == []
+    assert bench.demo.fixed._road.finished_waits == []
+
+
+def total(street):
+    return street.stats(0).passed + street.stats(0).waiting
+
+
+def test_both_intersections_get_exactly_the_same_vehicles(bench):
+    bench.demo.select_profile("overload")  # fills the streets on red
+    bench.run(3000)
+
+    assert total(bench.demo.smart) == total(bench.demo.fixed) > 500
+
+
+def test_fixed_intersection_runs_its_own_cycle(bench):
+    phases = set()
+    for _ in range(100):
+        bench.run(1)
+        phases.add(bench.demo.fixed_frame.phase)
+
+    assert {Phase.NS_THROUGH, Phase.NS_LEFT, Phase.EW_THROUGH} <= phases
+
+
+def test_stats_count_waiting_and_passed_vehicles():
+    street = Street()
+    lane = ALL_MOVEMENTS[0]
+    street.add_vehicle(lane, 0)
+    street.add_vehicle(lane, 0)
+    for now in range(4):
+        street.step(GREEN, now)  # the first leaves at t=2, the second at t=4
+
+    assert street.stats(10) == StreetStats(waiting=1, passed=1, average_wait=6)
+
+
+def test_empty_street_has_no_average():
+    assert Street().stats(5) == StreetStats(0, 0, 0)
+
+
+def test_changing_the_load_starts_the_stats_again(bench):
+    bench.lights = GREEN
+    bench.run(300)
+    assert bench.demo.smart.stats(300).passed > 0
+
+    bench.demo.select_profile("balanced")  # not a change
+    assert bench.demo.smart.stats(300).passed > 0
+    bench.demo.select_profile("quiet")
+    assert bench.demo.smart.stats(300).passed == 0
+    assert bench.demo.fixed.stats(300).passed == 0
+
+
+def test_blocked_approach_does_not_move_even_on_green(bench):
+    bench.lights = GREEN
+    bench.demo.blocked_approach = Approach.NORTH
+    bench.run(300)
+
+    vehicles = bench.readings[-1].vehicles
+    north = sum(n for m, n in vehicles.items() if m.approach is Approach.NORTH)
+    assert north > 20
+    assert bench.queued() - north < 10
+
+
+def test_fixed_intersection_really_serves_its_vehicles(bench):
+    bench.run(900)
+    stats = bench.demo.fixed.stats(bench.clock.now())
+
+    # Balanced traffic is within its capacity, so most vehicles get through.
+    assert stats.passed > 5 * stats.waiting

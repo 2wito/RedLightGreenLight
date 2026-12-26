@@ -114,3 +114,35 @@ def test_source_failure_is_treated_as_silence():
 
     assert monitor.read(0) is None
     assert monitor.read(10) is None
+
+
+def test_outage_is_measured_from_the_last_good_reading():
+    bench = Bench()
+    bench.recover()
+    assert bench.monitor.outage_seconds(2) is None
+
+    bench.monitor.read(6.9)
+    assert bench.monitor.outage_seconds(6.9) is None
+    bench.monitor.read(10)
+    assert bench.monitor.outage_seconds(10) == 8
+
+
+def test_outage_ends_only_after_recovery():
+    bench = Bench()
+    bench.recover()
+    bench.monitor.read(50)
+    bench.send(51)
+    bench.send(52)
+    assert bench.monitor.outage_seconds(52) == 50
+
+    bench.send(53)
+    assert bench.monitor.outage_seconds(53) is None
+
+
+def test_sensors_that_never_connect_are_an_outage_after_the_timeout():
+    bench = Bench()
+    bench.monitor.read(100)
+    assert bench.monitor.outage_seconds(104.9) is None
+
+    bench.monitor.read(105)
+    assert bench.monitor.outage_seconds(105) == 5

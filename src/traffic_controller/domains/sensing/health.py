@@ -25,10 +25,18 @@ class SensorMonitor:
         self._good_streak = 0
         self._last_seen_at = -inf
         self._last_good: SensorReading | None = None
+        self._lost_at: float | None = None
 
     @property
     def is_healthy(self) -> bool:
         return self._is_healthy
+
+    def outage_seconds(self, now: float) -> float | None:
+        """How long trusted data has been missing. None for a short gap."""
+        if self._lost_at is None:
+            return None
+        seconds = now - self._lost_at
+        return seconds if seconds >= self._settings.timeout_seconds else None
 
     def read(self, now: float) -> Mapping[Movement, int] | None:
         """Trusted vehicle counts, or None when there are none."""
@@ -65,9 +73,17 @@ class SensorMonitor:
             self._good_streak = 0
         elif self._good_streak >= self._settings.recovery_readings:
             self._is_healthy = True
+        self._track_outage(now)
         if self._is_healthy != was_healthy:
             state = "recovered" if self._is_healthy else "lost"
             logger.warning("Sensor data %s", state)
+
+    def _track_outage(self, now: float) -> None:
+        if self._is_healthy:
+            self._lost_at = None
+        elif self._lost_at is None:
+            last_good = self._last_good
+            self._lost_at = last_good.received_at if last_good else now
 
     def _is_timed_out(self, now: float) -> bool:
         if self._last_good is None:

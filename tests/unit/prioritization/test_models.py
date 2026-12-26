@@ -30,3 +30,9 @@ def test_impossible_demand_is_rejected(vehicles, waiting):
 def test_invalid_settings_are_rejected(overrides):
     with pytest.raises(ValueError):
         PrioritySettings(**overrides)
+
+
+def test_settings_at_their_limits_are_accepted():
+    PrioritySettings(startup_seconds=0)
+    PrioritySettings(seconds_per_vehicle=0.5)
+    PrioritySettings(min_green_seconds=20, max_green_seconds=20)

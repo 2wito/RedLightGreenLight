@@ -55,3 +55,8 @@ def test_green_times_come_from_the_settings():
 def test_invalid_settings_are_rejected(seconds):
     with pytest.raises(ValueError):
         FixedCycleSettings(left_green_seconds=seconds)
+
+
+def test_defaults_and_short_green_times():
+    assert FixedCycleSettings() == FixedCycleSettings(20, 10)
+    assert FixedCycleSettings(0.5, 0.5).left_green_seconds == 0.5

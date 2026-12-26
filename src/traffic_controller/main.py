@@ -7,10 +7,14 @@ import os
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
+from typing import Any
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from traffic_controller.api.demo_routes import demo_router
 from traffic_controller.api.routes import router
@@ -18,10 +22,20 @@ from traffic_controller.bootstrap import build_system
 from traffic_controller.config import AppConfig, load_config
 from traffic_controller.shared.clock import Clock, SystemClock
 
+_LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 WEB_FOLDER = Path(__file__).parent / "web"
 
 # Some Windows computers register .js as plain text, and browsers refuse it.
 mimetypes.add_type("text/javascript", ".js")
+
+
+class PageFiles(StaticFiles):
+    """Makes the browser ask for changes, so an update is seen at once."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def create_app(config: AppConfig, clock: Clock) -> FastAPI:
@@ -40,11 +54,25 @@ def create_app(config: AppConfig, clock: Clock) -> FastAPI:
             system.loop.stop_traffic()
 
     app = FastAPI(title="Smart Traffic Controller", lifespan=lifespan)
+    # Stops websites that point their own name at this computer.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_LOCAL_HOSTS)
+    app.add_exception_handler(RequestValidationError, _describe_bad_request)
     app.include_router(router)
     if config.demo:
         app.include_router(demo_router)
-    app.mount("/", StaticFiles(directory=WEB_FOLDER, html=True))
+    app.mount("/", PageFiles(directory=WEB_FOLDER, html=True))
     return app
+
+
+async def _describe_bad_request(
+    request: Request, error: RequestValidationError
+) -> JSONResponse:
+    """Leaves out the bad value: NaN, for one, cannot be written as JSON."""
+    problems = [
+        {"loc": item["loc"], "msg": item["msg"], "type": item["type"]}
+        for item in error.errors()
+    ]
+    return JSONResponse({"detail": problems}, status_code=422)
 
 
 async def _cancel(tasks: Sequence[asyncio.Task[None]]) -> None:

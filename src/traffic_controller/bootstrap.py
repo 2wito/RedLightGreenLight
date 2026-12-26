@@ -5,11 +5,13 @@ from dataclasses import dataclass
 
 from traffic_controller.api.runner import ControlLoop
 from traffic_controller.config import AppConfig
+from traffic_controller.domains.alerts.center import AlertCenter
 from traffic_controller.domains.control.adapters.in_memory_signals import (
     InMemorySignals,
 )
 from traffic_controller.domains.control.controller import TrafficController
 from traffic_controller.domains.control.models import Light
+from traffic_controller.domains.control.settings import ControlSettings
 from traffic_controller.domains.history.adapters.sqlite import (
     SqliteDecisionRepository,
 )
@@ -49,17 +51,28 @@ def build_system(config: AppConfig, clock: Clock) -> System:
         now=clock.now(),
         listener=DecisionRecorder(history),
     )
-    loop = ControlLoop(controller, monitor, clock, config.tick_seconds)
-    demo = _build_demo(sensors, signals, clock) if config.demo else None
+    loop = ControlLoop(
+        controller,
+        monitor,
+        AlertCenter(config.alerts),
+        clock,
+        config.tick_seconds,
+    )
+    demo = None
+    if config.demo:
+        demo = _build_demo(sensors, signals, clock, config.control)
     return System(
         clock, sensors, signals, monitor, controller, history, loop, demo
     )
 
 
 def _build_demo(
-    sensors: InMemorySensors, signals: InMemorySignals, clock: Clock
+    sensors: InMemorySensors,
+    signals: InMemorySignals,
+    clock: Clock,
+    settings: ControlSettings,
 ) -> DemoTraffic:
     def current_lights() -> Mapping[Movement, Light]:
         return signals.current.lights if signals.current else {}
 
-    return DemoTraffic(sensors.submit, current_lights, clock)
+    return DemoTraffic(sensors.submit, current_lights, clock, settings)

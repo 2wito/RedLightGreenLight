@@ -56,7 +56,7 @@ def make_controller(guard=None, listener=None):
         signals=signals,
         guard=guard or SafetyGuard(),
         settings=ControlSettings(),
-        now=0,
+        now=-3,  # the 5s startup clearance ends at t=2
         listener=listener,
     )
     return controller, signals
@@ -281,3 +281,28 @@ def test_every_phase_change_is_reported_once():
         Decision(Phase.N_ALL, 7, emergency, SelectionReason.EMERGENCY),
         Decision(Phase.EW_THROUGH, 20, fixed, SelectionReason.FIXED_CYCLE),
     ]
+
+
+def test_green_continues_after_the_plan_while_its_phase_still_wins():
+    controller, _ = make_controller()
+    vehicles = {NORTH_THROUGH: 9, SOUTH_THROUGH: 9, EAST_THROUGH: 1}
+
+    # Planned until t=22, and the maximum is only at t=92.
+    run(controller, vehicles, 0, 2)
+    for now in range(3, 61):
+        assert controller.tick(vehicles, now).stage is Stage.GREEN
+
+
+def test_algorithm_failure_in_smart_mode_is_reported_as_fixed(monkeypatch):
+    def broken(*args):
+        raise RuntimeError("bug in the algorithm")
+
+    controller, _ = make_controller()
+    run(controller, NS_QUEUE, 0, 11)
+    assert controller.mode is ControlMode.SMART
+    monkeypatch.setattr(
+        "traffic_controller.domains.control.controller.select_phase", broken
+    )
+
+    assert run(controller, NS_QUEUE, 12, 12).stage is Stage.YELLOW
+    assert controller.mode is ControlMode.FIXED

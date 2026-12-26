@@ -12,12 +12,13 @@ EAST_WEST = EMPTY | {
     "east": {"through": 8, "left": 0, "right": 0},
     "west": {"through": 8, "left": 0, "right": 0},
 }
+LOCAL = "http://127.0.0.1"
 AMBULANCE = {"vehicle_id": "a-1", "approach": "north", "turn": "left"}
 
 
 class FakeClock:
     def __init__(self):
-        self.time = 0.0
+        self.time = -3.0  # the 5s startup clearance ends at t=2
 
     def now(self):
         return self.time
@@ -48,7 +49,7 @@ def config(tmp_path):
 @pytest.fixture
 def intersection(config):
     clock = FakeClock()
-    with TestClient(create_app(config, clock)) as client:
+    with TestClient(create_app(config, clock), base_url=LOCAL) as client:
         yield Intersection(client, clock)
 
 
@@ -72,8 +73,31 @@ def test_readings_lead_to_a_smart_decision(intersection):
     assert state["vehicles"] == EAST_WEST
 
 
+def test_state_reports_missing_sensors(intersection):
+    assert intersection.advance(4)["alerts"] == []
+
+    (alert,) = intersection.advance(3)["alerts"]
+    assert alert == {
+        "kind": "sensors_lost",
+        "seconds": 7,
+        "approach": None,
+        "turn": None,
+    }
+    assert intersection.advance(5, EMPTY)["alerts"] == []
+
+
+def test_state_reports_a_lane_that_does_not_move(intersection):
+    # The reported queue never gets shorter, although it gets green.
+    alerts = intersection.advance(200, EAST_WEST)["alerts"]
+
+    assert {(a["kind"], a["approach"], a["turn"]) for a in alerts} == {
+        ("traffic_stalled", "east", "through"),
+        ("traffic_stalled", "west", "through"),
+    }
+
+
 def test_state_tells_what_comes_next_and_for_how_long(intersection):
-    state = intersection.advance(5)
+    state = intersection.advance(8)
     assert (state["stage"], state["next_phase"]) == ("green", None)
     assert state["stage_seconds"] == 3  # green started at t=2
 
@@ -168,8 +192,8 @@ def test_broken_database_affects_only_the_history(tmp_path):
         database_path=tmp_path / "missing" / "history.db", tick_seconds=3600
     )
     clock = FakeClock()
-    with TestClient(create_app(config, clock)) as client:
-        state = Intersection(client, clock).advance(3)
+    with TestClient(create_app(config, clock), base_url=LOCAL) as client:
+        state = Intersection(client, clock).advance(5)
 
         assert state["stage"] == "green"
         assert client.get("/decisions").status_code == 503
@@ -194,8 +218,17 @@ def test_health_reports_sensors_and_a_stalled_loop(intersection):
 
 def test_shutdown_leaves_all_lights_red(config):
     clock = FakeClock()
-    with TestClient(create_app(config, clock)) as client:
+    with TestClient(create_app(config, clock), base_url=LOCAL) as client:
         assert Intersection(client, clock).advance(5)["stage"] == "green"
         system = client.app.state.system
 
     assert system.signals.current.stage.value == "all_red"
+
+
+def test_decision_limits_at_the_edges(intersection):
+    client = intersection.client
+    intersection.advance(1500)
+
+    assert len(client.get("/decisions").json()) == 50
+    assert len(client.get("/decisions?limit=1").json()) == 1
+    assert client.get("/decisions?limit=500").status_code == 200

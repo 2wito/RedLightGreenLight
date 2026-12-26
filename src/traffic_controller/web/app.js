@@ -1,5 +1,7 @@
 // Reads the controller state once a second and updates the page.
 
+import { createAlerts } from "./alerts.js";
+import { showComparison } from "./comparison.js";
 import { createIntersection } from "./intersection.js";
 import { APPROACHES, MODES, PHASES, REASONS, TURNS } from "./labels.js";
 
@@ -7,9 +9,13 @@ const REFRESH_MS = 1000;
 const DECISIONS_SHOWN = 8;
 
 const byId = (id) => document.getElementById(id);
-const drawIntersection = createIntersection(byId("map"));
+const drawSmart = createIntersection(byId("map"));
+const drawFixed = createIntersection(byId("fixed-map"));
+const showAlerts = createAlerts(byId("alerts"));
 const timeFormat = new Intl.DateTimeFormat("he-IL", { timeStyle: "medium" });
 let actionError = "";
+let latestRefresh = 0;
+let hasDemo = false;
 
 async function request(path, method = "GET", body) {
   const response = await fetch(path, {
@@ -52,7 +58,9 @@ function showState(state) {
   byId("mode").textContent = MODES[state.mode];
   byId("headline").textContent = headline(state);
   byId("detail").textContent = detail(state);
-  drawIntersection(state);
+  byId("smart-light").textContent = headline(state);
+  drawSmart(state);
+  showAlerts(state.alerts);
   showEmergencies(state.emergencies);
 }
 
@@ -89,8 +97,17 @@ function showDecisions(decisions) {
   }));
 }
 
+function showFixed(comparison) {
+  byId("fixed-light").textContent = headline(comparison.fixed);
+  // The fixed intersection knows nothing about emergencies or alerts.
+  drawFixed({ ...comparison.fixed, emergencies: [], alerts: [] });
+  showComparison(comparison);
+}
+
 function showDemo(demo) {
-  byId("demo").hidden = false;
+  hasDemo = true;
+  document.body.classList.add("has-demo");
+  byId("blocked").value = demo.blocked_approach ?? "";
   byId("profile").value = demo.profile;
   byId("sensors").textContent =
     demo.sensors_connected ? "נתק חיישנים" : "חבר חיישנים";
@@ -104,18 +121,29 @@ function showAlert(message) {
 }
 
 async function refresh() {
+  // A click also refreshes, so an older answer may arrive after a newer one.
+  const thisRefresh = ++latestRefresh;
+  const isOutdated = () => thisRefresh !== latestRefresh;
   try {
-    showState(await request("/state"));
+    const [state, comparison] = await Promise.all([
+      request("/state"),
+      hasDemo ? request("/demo/comparison") : null,
+    ]);
+    if (isOutdated()) return;
+    showState(state);
+    if (comparison) showFixed(comparison);
     document.body.classList.remove("offline");
     showAlert(actionError);
   } catch {
+    if (isOutdated()) return;
     // Old lights must not look like live ones.
     document.body.classList.add("offline");
     showAlert("אין קשר לבקר, והמפה לא מעודכנת. בדקו שהשרת פועל.");
     return;
   }
   try {
-    showDecisions(await request(`/decisions?limit=${DECISIONS_SHOWN}`));
+    const decisions = await request(`/decisions?limit=${DECISIONS_SHOWN}`);
+    if (!isOutdated()) showDecisions(decisions);
   } catch {
     showAlert(actionError || "היסטוריית ההחלטות לא זמינה. הרמזורים ממשיכים לעבוד.");
   }
@@ -126,13 +154,20 @@ async function keepRefreshing() {
   setTimeout(keepRefreshing, REFRESH_MS);
 }
 
+function explainFailure(status) {
+  if (status === 404) return ""; // already gone, which is what was asked for
+  if (status === 429) {
+    return "רשימת רכבי החירום מלאה. סמנו רכב שעבר ונסו שוב.";
+  }
+  return "הפעולה לא בוצעה. נסו שוב.";
+}
+
 async function act(action) {
   try {
     await action();
     actionError = "";
   } catch (error) {
-    // 404 means the vehicle is already gone, which is what was asked for.
-    actionError = error.status === 404 ? "" : "הפעולה לא בוצעה. נסו שוב.";
+    actionError = explainFailure(error.status);
   }
   await refresh();
 }
@@ -141,6 +176,7 @@ function changeDemo(sensorsConnected) {
   const body = {
     profile: byId("profile").value,
     sensors_connected: sensorsConnected,
+    blocked_approach: byId("blocked").value || null,
   };
   return act(async () => showDemo(await request("/demo", "PUT", body)));
 }
@@ -157,7 +193,8 @@ byId("emergency-form").addEventListener("submit", (event) => {
   }));
 });
 byId("profile").addEventListener("change", () => changeDemo(sensorsConnected()));
+byId("blocked").addEventListener("change", () => changeDemo(sensorsConnected()));
 byId("sensors").addEventListener("click", () => changeDemo(!sensorsConnected()));
 
-request("/demo").then(showDemo, () => {}); // 404 when the demo is off
-keepRefreshing();
+// 404 when the demo is off, and then there is only one intersection to show.
+request("/demo").then(showDemo, () => {}).then(keepRefreshing);

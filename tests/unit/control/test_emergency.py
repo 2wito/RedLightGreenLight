@@ -2,6 +2,7 @@ import pytest
 
 from traffic_controller.domains.control.emergency import (
     EmergencyQueue,
+    EmergencyQueueFullError,
     EmergencyRequest,
     EmergencySettings,
     clearing_phase,
@@ -100,3 +101,22 @@ def test_expired_vehicle_can_report_again(queue):
 def test_invalid_timeout_is_rejected(seconds):
     with pytest.raises(ValueError):
         EmergencySettings(timeout_seconds=seconds)
+
+
+def test_full_queue_rejects_new_vehicles_but_accepts_repeats():
+    queue = EmergencyQueue(EmergencySettings(max_requests=1))
+    queue.add(FIRST)
+
+    assert not queue.add(FIRST)
+    with pytest.raises(EmergencyQueueFullError):
+        queue.add(SECOND)
+
+
+def test_queue_size_must_be_positive():
+    with pytest.raises(ValueError):
+        EmergencySettings(max_requests=0)
+
+
+def test_defaults_and_shortest_timeout():
+    assert EmergencySettings() == EmergencySettings(60, 20)
+    assert EmergencySettings(timeout_seconds=0.5).timeout_seconds == 0.5

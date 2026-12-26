@@ -8,11 +8,15 @@ from dataclasses import dataclass
 from statistics import fmean
 
 from traffic_controller.domains.control.controller import TrafficController
-from traffic_controller.domains.control.models import ControlMode, SignalFrame
+from traffic_controller.domains.control.models import ControlMode
 from traffic_controller.domains.control.settings import ControlSettings
 from traffic_controller.domains.intersection.safety_guard import SafetyGuard
 from traffic_controller.simulation.profiles import PROFILES, Flows
-from traffic_controller.simulation.traffic import Road, generate_arrivals
+from traffic_controller.simulation.traffic import (
+    NoSignals,
+    Road,
+    generate_arrivals,
+)
 
 
 @dataclass(frozen=True)
@@ -23,13 +27,6 @@ class Result:
     still_waiting: int
 
 
-class _NoSignals:
-    """The simulation reads the frame returned by each tick instead."""
-
-    def apply(self, frame: SignalFrame) -> None:
-        pass
-
-
 def simulate(
     flows: Flows,
     mode: ControlMode,
@@ -38,7 +35,7 @@ def simulate(
     settings: ControlSettings = ControlSettings(),
 ) -> Result:
     road = Road(generate_arrivals(flows, seconds, seed))
-    controller = TrafficController(_NoSignals(), SafetyGuard(), settings, now=0)
+    controller = TrafficController(NoSignals(), SafetyGuard(), settings, now=0)
     for now in range(seconds + 1):
         road.admit(now)
         # Without vehicle counts the controller runs its fixed cycle.

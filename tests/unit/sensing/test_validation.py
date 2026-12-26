@@ -43,3 +43,7 @@ def test_missing_movement_is_a_problem():
 def test_invalid_settings_are_rejected(overrides):
     with pytest.raises(ValueError):
         SensorSettings(**overrides)
+
+
+def test_smallest_settings_are_accepted():
+    SensorSettings(timeout_seconds=0.5, recovery_readings=1, max_vehicles=1)

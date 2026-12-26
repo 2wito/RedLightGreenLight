@@ -23,8 +23,11 @@ class EmergencyRequest:
 @dataclass(frozen=True)
 class EmergencySettings:
     timeout_seconds: float = 60
+    max_requests: int = 20
 
     def __post_init__(self) -> None:
+        if self.max_requests < 1:
+            raise ValueError("max_requests must be at least 1")
         if not isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
             raise ValueError("timeout must be a positive number")
 
@@ -32,6 +35,10 @@ class EmergencySettings:
 def clearing_phase(movement: Movement) -> Phase:
     """Open the whole approach, so every lane around the vehicle can move."""
     return _CLEARING_PHASES[movement.approach]
+
+
+class EmergencyQueueFullError(Exception):
+    """More vehicles than one intersection could really have."""
 
 
 class EmergencyQueue:
@@ -51,6 +58,8 @@ class EmergencyQueue:
         """False if this vehicle is already in the queue."""
         if request.vehicle_id in self._requests:
             return False
+        if len(self._requests) >= self._settings.max_requests:
+            raise EmergencyQueueFullError
         self._requests[request.vehicle_id] = request
         return True
 

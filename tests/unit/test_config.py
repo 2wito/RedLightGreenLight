@@ -38,3 +38,20 @@ def test_file_overrides_only_what_it_names(tmp_path):
 def test_wrong_settings_stop_the_startup(tmp_path, content):
     with pytest.raises(ValidationError):
         load_config(write(tmp_path, content))
+
+
+def test_defaults_that_users_rely_on():
+    config = AppConfig()
+
+    assert (config.tick_seconds, config.port, config.demo) == (1, 8000, False)
+
+
+@pytest.mark.parametrize("port", [0, 65536])
+def test_impossible_port_is_rejected(port):
+    with pytest.raises(ValidationError):
+        AppConfig(port=port)
+
+
+def test_port_limits_and_fast_ticks_are_accepted():
+    AppConfig(port=1, tick_seconds=0.01)
+    AppConfig(port=65535)

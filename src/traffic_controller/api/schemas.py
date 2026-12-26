@@ -6,10 +6,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from traffic_controller.domains.alerts.models import Alert, AlertKind
+from traffic_controller.domains.control.controller import TrafficController
 from traffic_controller.domains.control.emergency import EmergencyRequest
 from traffic_controller.domains.control.models import (
     ControlMode,
     Light,
+    SignalFrame,
     Stage,
 )
 from traffic_controller.domains.history.models import DecisionRecord
@@ -56,7 +59,8 @@ class Vehicles(StrictModel):
 
 
 class Emergency(StrictModel):
-    vehicle_id: str = Field(min_length=1, max_length=64)
+    # Only characters that are safe in the address of the DELETE request.
+    vehicle_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     approach: Approach
     turn: Turn
 
@@ -91,8 +95,9 @@ class Lights(BaseModel):
         return cls.model_validate(_by_approach(lights))
 
 
-class State(BaseModel):
-    mode: ControlMode
+class Intersection(BaseModel):
+    """What one intersection shows, and who is waiting there."""
+
     stage: Stage
     phase: Phase | None
     next_phase: Phase | None
@@ -101,6 +106,45 @@ class State(BaseModel):
     vehicles: Vehicles | None = Field(
         description="Null when there is no trusted sensor data"
     )
+
+    @classmethod
+    def from_domain(
+        cls,
+        controller: TrafficController,
+        frame: SignalFrame,
+        vehicles: Mapping[Movement, int] | None,
+        now: float,
+    ) -> "Intersection":
+        return cls(
+            stage=frame.stage,
+            phase=frame.phase,
+            next_phase=controller.next_phase,
+            stage_seconds=controller.stage_seconds(now),
+            lights=Lights.from_domain(frame.lights),
+            vehicles=None if vehicles is None else Vehicles.from_domain(vehicles),
+        )
+
+
+class AlertOut(BaseModel):
+    kind: AlertKind
+    seconds: float
+    approach: Approach | None
+    turn: Turn | None
+
+    @classmethod
+    def from_domain(cls, alert: Alert) -> "AlertOut":
+        movement = alert.movement
+        return cls(
+            kind=alert.kind,
+            seconds=alert.seconds,
+            approach=movement and movement.approach,
+            turn=movement and movement.turn,
+        )
+
+
+class State(Intersection):
+    mode: ControlMode
+    alerts: list[AlertOut]
     emergencies: list[Emergency]
 
 
@@ -119,6 +163,19 @@ class DecisionOut(BaseModel):
 class DemoState(StrictModel):
     profile: str
     sensors_connected: bool
+    blocked_approach: Approach | None = None
+
+
+class Stats(BaseModel):
+    waiting: int
+    passed: int
+    average_wait: float
+
+
+class Comparison(BaseModel):
+    fixed: Intersection
+    fixed_stats: Stats
+    smart_stats: Stats
 
 
 class Health(BaseModel):

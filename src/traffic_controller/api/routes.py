@@ -9,14 +9,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from traffic_controller.api.schemas import (
+    AlertOut,
     DecisionOut,
     Emergency,
     Health,
-    Lights,
+    Intersection,
     State,
     Vehicles,
 )
 from traffic_controller.bootstrap import System
+from traffic_controller.domains.control.emergency import (
+    EmergencyQueueFullError,
+)
 from traffic_controller.domains.history.ports import HistoryUnavailableError
 from traffic_controller.domains.sensing.models import SensorReading
 
@@ -41,7 +45,11 @@ async def report_emergency(
     emergency: Emergency, system: SystemDep, response: Response
 ) -> Emergency:
     """Safe to repeat: a vehicle that was already reported returns 200."""
-    if not system.controller.report_emergency(emergency.to_domain()):
+    try:
+        is_new = system.controller.report_emergency(emergency.to_domain())
+    except EmergencyQueueFullError as error:
+        raise HTTPException(429, "Too many emergency vehicles") from error
+    if not is_new:
         response.status_code = 200
     return emergency
 
@@ -57,15 +65,13 @@ async def get_state(system: SystemDep) -> State:
     frame = system.signals.current
     if frame is None:
         raise HTTPException(503, "The traffic lights are not available")
-    vehicles = system.loop.vehicles
+    intersection = Intersection.from_domain(
+        system.controller, frame, system.loop.vehicles, system.clock.now()
+    )
     return State(
+        **dict(intersection),
         mode=system.controller.mode,
-        stage=frame.stage,
-        phase=frame.phase,
-        next_phase=system.controller.next_phase,
-        stage_seconds=system.controller.stage_seconds(system.clock.now()),
-        lights=Lights.from_domain(frame.lights),
-        vehicles=None if vehicles is None else Vehicles.from_domain(vehicles),
+        alerts=[AlertOut.from_domain(a) for a in system.loop.alerts.active],
         emergencies=[
             Emergency.from_domain(item)
             for item in system.controller.emergencies

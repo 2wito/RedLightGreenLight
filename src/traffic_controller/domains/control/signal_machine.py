@@ -11,9 +11,16 @@ class SignalMachine:
         self._timings = timings
         self._stage = Stage.ALL_RED
         self._stage_started = now
+        # The lights may have been green a moment ago, before a restart.
+        self._clearance = self._full_clearance
         self._phase: Phase | None = None
         self._planned_green = 0.0
         self._next: tuple[Phase, float] | None = None
+
+    @property
+    def _full_clearance(self) -> float:
+        """All-red time that also makes up for a yellow that was not shown."""
+        return self._timings.yellow_seconds + self._timings.all_red_seconds
 
     @property
     def stage(self) -> Stage:
@@ -61,15 +68,17 @@ class SignalMachine:
         if self._stage is Stage.YELLOW:
             if elapsed >= self._timings.yellow_seconds:
                 self._phase = None
+                self._clearance = self._timings.all_red_seconds
                 self._enter(Stage.ALL_RED, now)
         elif self._stage is Stage.ALL_RED and self._next is not None:
-            if elapsed >= self._timings.all_red_seconds:
+            if elapsed >= self._clearance:
                 self._open_next(now)
 
     def force_all_red(self, now: float) -> None:
-        """Emergency stop: skips yellow and drops the plan."""
+        """Emergency stop: skips yellow, so all-red lasts longer."""
         self._phase = None
         self._next = None
+        self._clearance = self._full_clearance
         self._enter(Stage.ALL_RED, now)
 
     def _check_can_close(self, next_phase: Phase, now: float) -> None:

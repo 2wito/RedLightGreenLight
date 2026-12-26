@@ -4,7 +4,7 @@ import random
 from collections import deque
 from collections.abc import Mapping
 
-from traffic_controller.domains.control.models import Light
+from traffic_controller.domains.control.models import Light, SignalFrame
 from traffic_controller.shared.movements import ALL_MOVEMENTS, Movement
 
 STARTUP_SECONDS = 2  # until the first vehicle moves after the light changes
@@ -36,6 +36,13 @@ def _arrival_times(
         times.append(now)
         now += rng.expovariate(rate)
     return times
+
+
+class NoSignals:
+    """The simulation reads the frame returned by each tick instead."""
+
+    def apply(self, frame: SignalFrame) -> None:
+        pass
 
 
 class Road:

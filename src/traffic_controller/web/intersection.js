@@ -109,11 +109,14 @@ function updateLane(lane, state, approach, turn) {
   const waiting = state.vehicles?.[approach][turn];
   const hasEmergency = state.emergencies.some(
     (item) => item.approach === approach && item.turn === turn);
+  const isStalled = state.alerts.some(
+    (item) => item.approach === approach && item.turn === turn);
   lane.signal.dataset.light = state.lights[approach][turn];
   lane.count.textContent = waiting ?? "?";
   lane.ambulance.classList.toggle("shown", hasEmergency);
   lane.cars.forEach((car, index) => {
     const isBehindAmbulance = hasEmergency && index === 0;
+    car.classList.toggle("stalled", isStalled);
     car.classList.toggle(
       "shown", index < (waiting ?? 0) && !isBehindAmbulance);
   });

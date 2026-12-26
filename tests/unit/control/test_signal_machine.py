@@ -8,15 +8,15 @@ from traffic_controller.domains.intersection.phases import Phase
 
 
 def machine_in_green(phase=Phase.NS_THROUGH, seconds=10) -> SignalMachine:
-    """Green starts at t=2."""
-    machine = SignalMachine(SignalTimings(), now=0)
+    """Created at t=-3, so the 5s startup clearance ends at t=2."""
+    machine = SignalMachine(SignalTimings(), now=-3)
     machine.change_to(phase, seconds, now=0)
     machine.tick(2)
     return machine
 
 
 def test_starts_all_red_and_waits_for_a_phase():
-    machine = SignalMachine(SignalTimings(), now=0)
+    machine = SignalMachine(SignalTimings(), now=-3)
     machine.tick(100)
 
     assert machine.stage is Stage.ALL_RED
@@ -25,7 +25,7 @@ def test_starts_all_red_and_waits_for_a_phase():
 
 
 def test_first_green_waits_for_the_all_red_time():
-    machine = SignalMachine(SignalTimings(), now=0)
+    machine = SignalMachine(SignalTimings(), now=-3)
     machine.change_to(Phase.NS_THROUGH, 10, now=0)
 
     machine.tick(1.9)
@@ -113,11 +113,25 @@ def test_force_all_red_drops_the_plan():
     assert machine.needs_phase
 
 
+def test_clearance_after_a_forced_stop_includes_the_skipped_yellow():
+    machine = machine_in_green()
+    machine.force_all_red(5)
+    machine.change_to(Phase.EW_THROUGH, 10, now=5)
+
+    machine.tick(9.9)
+    assert machine.stage is Stage.ALL_RED
+    machine.tick(10)
+    assert machine.stage is Stage.GREEN
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
         {"yellow_seconds": 0},
+        {"yellow_seconds": 2.9},
         {"all_red_seconds": 0},
+        {"all_red_seconds": 0.9},
+        {"min_green_seconds": 4.9},
         {"min_green_seconds": -1},
         {"yellow_seconds": float("nan")},
     ],
@@ -125,3 +139,16 @@ def test_force_all_red_drops_the_plan():
 def test_unsafe_timings_are_rejected(overrides):
     with pytest.raises(ValueError):
         SignalTimings(**overrides)
+
+
+def test_shortest_allowed_timings_are_accepted():
+    SignalTimings(min_green_seconds=5, yellow_seconds=3, all_red_seconds=1)
+
+
+def test_force_all_red_during_a_change_forgets_both_phases():
+    machine = machine_in_green()
+    machine.change_to(Phase.EW_THROUGH, 10, now=12)
+    machine.force_all_red(13)
+
+    assert machine.phase is None
+    assert machine.next_phase is None

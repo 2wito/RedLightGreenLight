@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from traffic_controller.domains.alerts.models import StallSettings
 from traffic_controller.domains.control.settings import ControlSettings
 from traffic_controller.domains.sensing.models import SensorSettings
 
@@ -17,6 +18,7 @@ class AppConfig(BaseModel):
     demo: bool = False
     control: ControlSettings = ControlSettings()
     sensors: SensorSettings = SensorSettings()
+    alerts: StallSettings = StallSettings()
 
 
 def load_config(path: Path | None) -> AppConfig:
