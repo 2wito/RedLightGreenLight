@@ -44,27 +44,9 @@
 
       <p class="alert" id="alert" role="alert" hidden></p>
 
-      <section>
-        <h2>רכב חירום</h2>
-        <form id="emergency-form">
-          <label>מגיע מכיוון
-            <select name="approach">
-              <option value="north">צפון</option>
-              <option value="east">מזרח</option>
-              <option value="south">דרום</option>
-              <option value="west">מערב</option>
-            </select>
-          </label>
-          <label>נוסע
-            <select name="turn">
-              <option value="through">ישר</option>
-              <option value="left">שמאלה</option>
-              <option value="right">ימינה</option>
-            </select>
-          </label>
-          <button class="urgent">פתח לו ירוק</button>
-        </form>
-        <ul id="emergencies"></ul>
+      <section class="demo-only">
+        <h2 id="speed-title">מהירות הזמן</h2>
+        <div id="speeds" role="group" aria-labelledby="speed-title"></div>
       </section>
 
       <section class="demo-only">
@@ -89,8 +71,41 @@
             </select>
           </label>
           <button id="sensors" type="button">נתק חיישנים</button>
+          <label>רכבים בכל לחיצה על +
+            <select id="amount">
+              <option>1</option>
+              <option selected>5</option>
+              <option>10</option>
+              <option>20</option>
+            </select>
+          </label>
         </div>
+        <p class="hint" id="added" role="status">כפתורי ה־+ ליד הכיוונים מוסיפים רכבים לשני הצמתים.</p>
+        <p class="hint">מדד העומס הוא מספר הרכבים, משוקלל בזמן ההמתנה שלהם. לפיו הצומת החכם בוחר למי לתת ירוק.</p>
         <p class="hint">התראה על תאונה מופיעה אחרי כמה דקות בלי תנועה.</p>
+      </section>
+
+      <section>
+        <h2>רכב חירום</h2>
+        <form id="emergency-form">
+          <label>מגיע מכיוון
+            <select name="approach">
+              <option value="north">צפון</option>
+              <option value="east">מזרח</option>
+              <option value="south">דרום</option>
+              <option value="west">מערב</option>
+            </select>
+          </label>
+          <label>נוסע
+            <select name="turn">
+              <option value="through">ישר</option>
+              <option value="left">שמאלה</option>
+              <option value="right">ימינה</option>
+            </select>
+          </label>
+          <button class="urgent">פתח לו ירוק</button>
+        </form>
+        <ul id="emergencies"></ul>
       </section>
 
       <section>

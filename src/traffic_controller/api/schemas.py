@@ -24,6 +24,8 @@ from traffic_controller.shared.movements import (
     Movement,
     Turn,
 )
+from traffic_controller.simulation.demo_clock import MAX_SPEED
+from traffic_controller.simulation.street import Street
 
 VehicleCount = Annotated[int, Field(ge=0, strict=True)]
 
@@ -106,6 +108,9 @@ class Intersection(BaseModel):
     vehicles: Vehicles | None = Field(
         description="Null when there is no trusted sensor data"
     )
+    loads: dict[Approach, float] | None = Field(
+        description="How urgently each side needs green"
+    )
 
     @classmethod
     def from_domain(
@@ -122,6 +127,9 @@ class Intersection(BaseModel):
             stage_seconds=controller.stage_seconds(now),
             lights=Lights.from_domain(frame.lights),
             vehicles=None if vehicles is None else Vehicles.from_domain(vehicles),
+            loads=None if vehicles is None else _load_by_side(
+                controller.load(vehicles, now)
+            ),
         )
 
 
@@ -164,24 +172,55 @@ class DemoState(StrictModel):
     profile: str
     sensors_connected: bool
     blocked_approach: Approach | None = None
+    speed: int = Field(default=1, ge=1, le=MAX_SPEED)
 
 
-class Stats(BaseModel):
+class ExtraVehicles(StrictModel):
+    approach: Approach
+    count: int = Field(ge=1, le=20)
+
+
+class AddedVehicles(BaseModel):
+    added: int
+
+
+class StreetOut(BaseModel):
     waiting: int
     passed: int
     average_wait: float
+    queues: Vehicles
+    departures: Vehicles  # since the start, for the moving cars on the page
+
+    @classmethod
+    def from_domain(cls, street: Street, now: float) -> "StreetOut":
+        return cls(
+            **vars(street.stats(now)),
+            queues=Vehicles.from_domain(street.queue_lengths()),
+            departures=Vehicles.from_domain(street.departures),
+        )
 
 
 class Comparison(BaseModel):
     fixed: Intersection
-    fixed_stats: Stats
-    smart_stats: Stats
+    fixed_street: StreetOut
+    smart_street: StreetOut
 
 
 class Health(BaseModel):
     status: Literal["ok", "degraded", "down"]
     loop_alive: bool
     sensors_healthy: bool
+
+
+def _load_by_side(loads: Mapping[Movement, float]) -> dict[Approach, float]:
+    return {
+        approach: sum(
+            load
+            for movement, load in loads.items()
+            if movement.approach is approach
+        )
+        for approach in Approach
+    }
 
 
 def _by_approach[T](values: Mapping[Movement, T]) -> dict[str, dict[str, T]]:

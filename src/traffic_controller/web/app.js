@@ -1,21 +1,24 @@
-// Reads the controller state once a second and updates the page.
+// Reads the controller state again and again and updates the page.
 
 import { createAlerts } from "./alerts.js";
 import { showComparison } from "./comparison.js";
+import { createDemo } from "./demo.js";
 import { createIntersection } from "./intersection.js";
 import { APPROACHES, MODES, PHASES, REASONS, TURNS } from "./labels.js";
 
 const REFRESH_MS = 1000;
+const FASTEST_REFRESH_MS = 250; // when the demo runs faster than real time
 const DECISIONS_SHOWN = 8;
 
 const byId = (id) => document.getElementById(id);
-const drawSmart = createIntersection(byId("map"));
-const drawFixed = createIntersection(byId("fixed-map"));
 const showAlerts = createAlerts(byId("alerts"));
 const timeFormat = new Intl.DateTimeFormat("he-IL", { timeStyle: "medium" });
 let actionError = "";
 let latestRefresh = 0;
-let hasDemo = false;
+let decisionsReadAt = -Infinity;
+let demo = null;
+let drawSmart;
+let drawFixed;
 
 async function request(path, method = "GET", body) {
   const response = await fetch(path, {
@@ -53,15 +56,19 @@ function detail(state) {
   return `${Math.floor(state.stage_seconds)} שניות במצב הזה`;
 }
 
-function showState(state) {
+function showState(state, street) {
   byId("sign").dataset.mode = state.mode;
   byId("mode").textContent = MODES[state.mode];
   byId("headline").textContent = headline(state);
   byId("detail").textContent = detail(state);
   byId("smart-light").textContent = headline(state);
-  drawSmart(state);
+  drawSmart(state, street, demo?.speed());
   showAlerts(state.alerts);
   showEmergencies(state.emergencies);
+}
+
+function endEmergency(id) {
+  return request(`/emergencies/${encodeURIComponent(id)}`, "DELETE");
 }
 
 function showEmergencies(emergencies) {
@@ -74,7 +81,7 @@ function showEmergencies(emergencies) {
     const button = element("button", "הרכב עבר");
     button.type = "button";
     button.addEventListener("click", () => act(() =>
-      request(`/emergencies/${encodeURIComponent(item.vehicle_id)}`, "DELETE")));
+      endEmergency(item.vehicle_id)));
     row.append(
       element("span", `מ${APPROACHES[item.approach]}, ${TURNS[item.turn]}`),
       button);
@@ -97,21 +104,13 @@ function showDecisions(decisions) {
   }));
 }
 
-function showFixed(comparison) {
+function showFixed(comparison, emergencies) {
   byId("fixed-light").textContent = headline(comparison.fixed);
-  // The fixed intersection knows nothing about emergencies or alerts.
-  drawFixed({ ...comparison.fixed, emergencies: [], alerts: [] });
+  // It gets the same ambulance, but its signals do nothing about it.
+  drawFixed(
+    { ...comparison.fixed, emergencies, alerts: [] },
+    comparison.fixed_street, demo.speed());
   showComparison(comparison);
-}
-
-function showDemo(demo) {
-  hasDemo = true;
-  document.body.classList.add("has-demo");
-  byId("blocked").value = demo.blocked_approach ?? "";
-  byId("profile").value = demo.profile;
-  byId("sensors").textContent =
-    demo.sensors_connected ? "נתק חיישנים" : "חבר חיישנים";
-  byId("sensors").dataset.connected = demo.sensors_connected;
 }
 
 function showAlert(message) {
@@ -127,11 +126,11 @@ async function refresh() {
   try {
     const [state, comparison] = await Promise.all([
       request("/state"),
-      hasDemo ? request("/demo/comparison") : null,
+      demo ? request("/demo/comparison") : null,
     ]);
     if (isOutdated()) return;
-    showState(state);
-    if (comparison) showFixed(comparison);
+    showState(state, comparison?.smart_street);
+    if (comparison) showFixed(comparison, state.emergencies);
     document.body.classList.remove("offline");
     showAlert(actionError);
   } catch {
@@ -141,6 +140,8 @@ async function refresh() {
     showAlert("אין קשר לבקר, והמפה לא מעודכנת. בדקו שהשרת פועל.");
     return;
   }
+  if (performance.now() - decisionsReadAt < REFRESH_MS * 0.9) return;
+  decisionsReadAt = performance.now();
   try {
     const decisions = await request(`/decisions?limit=${DECISIONS_SHOWN}`);
     if (!isOutdated()) showDecisions(decisions);
@@ -151,7 +152,8 @@ async function refresh() {
 
 async function keepRefreshing() {
   await refresh();
-  setTimeout(keepRefreshing, REFRESH_MS);
+  const interval = REFRESH_MS / (demo?.speed() ?? 1);
+  setTimeout(keepRefreshing, Math.max(interval, FASTEST_REFRESH_MS));
 }
 
 function explainFailure(status) {
@@ -172,17 +174,6 @@ async function act(action) {
   await refresh();
 }
 
-function changeDemo(sensorsConnected) {
-  const body = {
-    profile: byId("profile").value,
-    sensors_connected: sensorsConnected,
-    blocked_approach: byId("blocked").value || null,
-  };
-  return act(async () => showDemo(await request("/demo", "PUT", body)));
-}
-
-const sensorsConnected = () => byId("sensors").dataset.connected === "true";
-
 byId("emergency-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = new FormData(event.target);
@@ -192,9 +183,25 @@ byId("emergency-form").addEventListener("submit", (event) => {
     turn: form.get("turn"),
   }));
 });
-byId("profile").addEventListener("change", () => changeDemo(sensorsConnected()));
-byId("blocked").addEventListener("change", () => changeDemo(sensorsConnected()));
-byId("sensors").addEventListener("click", () => changeDemo(!sensorsConnected()));
+// In the demo we see the ambulance leave, so nobody has to report it.
+const reportPassed = (id) => act(() => endEmergency(id));
 
-// 404 when the demo is off, and then there is only one intersection to show.
-request("/demo").then(showDemo, () => {}).then(keepRefreshing);
+async function start() {
+  // 404 when the demo is off, and then there is only one intersection to show.
+  const settings = await request("/demo").catch(() => null);
+  if (settings) {
+    document.body.classList.add("has-demo");
+    demo = createDemo(settings, request, act);
+    drawFixed = createIntersection(byId("fixed-map"), {
+      keepsEmergencies: true,
+    });
+  }
+  drawSmart = createIntersection(byId("map"), {
+    autoPass: demo !== null,
+    onPassed: demo ? reportPassed : undefined,
+    addButton: demo?.addButton,
+  });
+  keepRefreshing();
+}
+
+start();

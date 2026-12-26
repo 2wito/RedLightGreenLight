@@ -1,6 +1,5 @@
 """Runs the controller again and again, and keeps it safe if it fails."""
 
-import asyncio
 import logging
 from collections.abc import Mapping
 
@@ -38,7 +37,7 @@ class ControlLoop:
 
     async def run(self) -> None:
         while True:
-            await asyncio.sleep(self._tick_seconds)
+            await self._clock.sleep(self._tick_seconds)
             self.step()
 
     def step(self) -> None:

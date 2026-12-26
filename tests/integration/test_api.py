@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from traffic_controller.config import AppConfig
 from traffic_controller.main import create_app
+from traffic_controller.shared.clock import SystemClock
 
 APPROACHES = ("north", "east", "south", "west")
 EMPTY = {
@@ -16,7 +17,7 @@ LOCAL = "http://127.0.0.1"
 AMBULANCE = {"vehicle_id": "a-1", "approach": "north", "turn": "left"}
 
 
-class FakeClock:
+class FakeClock(SystemClock):
     def __init__(self):
         self.time = -3.0  # the 5s startup clearance ends at t=2
 
@@ -60,6 +61,7 @@ def test_state_is_available_immediately_and_starts_all_red(intersection):
     assert state["mode"] == "fixed"
     assert state["phase"] is None
     assert state["vehicles"] is None
+    assert state["loads"] is None
     assert state["lights"]["north"]["through"] == "red"
 
 
@@ -71,6 +73,8 @@ def test_readings_lead_to_a_smart_decision(intersection):
     assert state["lights"]["east"]["through"] == "green"
     assert state["lights"]["north"]["through"] == "red"
     assert state["vehicles"] == EAST_WEST
+    assert state["loads"]["north"] == 0
+    assert state["loads"]["east"] >= 8
 
 
 def test_state_reports_missing_sensors(intersection):

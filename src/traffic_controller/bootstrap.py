@@ -25,6 +25,7 @@ from traffic_controller.domains.sensing.health import SensorMonitor
 from traffic_controller.shared.clock import Clock
 from traffic_controller.shared.movements import Movement
 from traffic_controller.simulation.demo import DemoTraffic
+from traffic_controller.simulation.demo_clock import DemoClock
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ class System:
 
 
 def build_system(config: AppConfig, clock: Clock) -> System:
+    demo_clock = DemoClock(clock) if config.demo else None
+    clock = demo_clock or clock  # only the demo may change the speed of time
     sensors = InMemorySensors()
     signals = InMemorySignals()
     history = SqliteDecisionRepository(config.database_path)
@@ -59,8 +62,8 @@ def build_system(config: AppConfig, clock: Clock) -> System:
         config.tick_seconds,
     )
     demo = None
-    if config.demo:
-        demo = _build_demo(sensors, signals, clock, config.control)
+    if demo_clock:
+        demo = _build_demo(sensors, signals, demo_clock, config.control)
     return System(
         clock, sensors, signals, monitor, controller, history, loop, demo
     )
@@ -69,7 +72,7 @@ def build_system(config: AppConfig, clock: Clock) -> System:
 def _build_demo(
     sensors: InMemorySensors,
     signals: InMemorySignals,
-    clock: Clock,
+    clock: DemoClock,
     settings: ControlSettings,
 ) -> DemoTraffic:
     def current_lights() -> Mapping[Movement, Light]:

@@ -21,9 +21,10 @@ from traffic_controller.domains.sensing.adapters.in_memory import (
 )
 from traffic_controller.domains.sensing.health import SensorMonitor
 from traffic_controller.domains.sensing.models import SensorSettings
+from traffic_controller.shared.clock import SystemClock
 
 
-class FakeClock:
+class FakeClock(SystemClock):
     def __init__(self):
         self.time = 0.0
 

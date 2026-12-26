@@ -35,11 +35,40 @@ body:not(.has-demo) .demo-only { display: none; }
   gap: .75rem 2rem;
   padding: 1.5rem;
 }
-.maps svg { display: block; width: 100%; height: 100vh; transition: filter .3s; }
-.has-demo .maps svg { height: auto; }
+.maps figure {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, 100vh);
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+.maps svg { display: block; width: 100%; height: 100%; }
 #verdict { grid-column: 1 / -1; font-size: 1.35rem; font-weight: 600; }
 .maps h2 { margin: 0; font-size: 1.25rem; }
 .light { min-height: 1.5em; margin-bottom: .75rem; color: var(--muted); }
+
+/* Each label sits in the free corner beside the lanes it describes. */
+.approach {
+  position: absolute;
+  display: grid;
+  justify-items: start;
+  gap: .2rem;
+  width: max-content;
+  font-size: clamp(.75rem, 3.3cqw, 1.15rem);
+}
+.approach[data-side="north"] { right: 67%; top: 1.5%; }
+.approach[data-side="east"] { right: 1.5%; bottom: 67%; }
+.approach[data-side="south"] { left: 67%; bottom: 1.5%; }
+.approach[data-side="west"] { left: 1.5%; top: 67%; }
+.approach strong { font-size: 1.25em; }
+.load { padding: .1em .5em; border-radius: 4px; background: #fff; }
+.approach[data-level="medium"] .load { background: var(--lit-yellow); }
+.approach[data-level="high"] .load { color: #fff; background: var(--alarm-red); }
+.approach button { min-height: 2rem; padding: 0 .7rem; font-size: 1em; }
+
+#speeds { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
+#speeds button { padding: 0; }
+button[aria-pressed="true"] { border-color: var(--sign-blue); color: #fff; background: var(--sign-blue); }
 
 .stats { display: flex; gap: 2rem; margin-top: 1rem; }
 .stats dt { font-size: .9rem; color: var(--muted); }
@@ -68,17 +97,25 @@ body:not(.has-demo) .demo-only { display: none; }
 .signal[data-light="yellow"] circle { fill: var(--lit-yellow); stroke: var(--lit-yellow); }
 .signal:is([data-light="green"], [data-light="yellow"]) path { stroke: #14191b; }
 
-.car { fill: #aebcc3; opacity: 0; transition: opacity .25s; }
-.ambulance { visibility: hidden; }
+.glass { fill: #24313a; }
+.headlight { stroke: #fff3c4; stroke-width: 2.5; }
+.car.stalled .body { fill: var(--lit-red); }
 .ambulance rect { fill: #fff; stroke: var(--lit-red); stroke-width: 3; }
-.ambulance path { stroke: var(--alarm-red); stroke-width: 5; }
-.car.shown { opacity: 1; }
-.car.stalled { fill: var(--lit-red); }
-.ambulance.shown { visibility: visible; }
+.cross { stroke: var(--alarm-red); stroke-width: 5; }
+.beacon { stroke: #2f7de0; stroke-width: 5; }
 
-.count, .approach-name { text-anchor: middle; dominant-baseline: central; }
-.count { fill: var(--paint); font-size: 25px; font-weight: 600; }
-.approach-name { fill: var(--ink); font-size: 30px; font-weight: 600; }
+/* The dark outline keeps the number readable above a passing car. */
+.count {
+  fill: var(--paint);
+  stroke: var(--asphalt);
+  stroke-width: 9;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-size: 25px;
+  font-weight: 600;
+}
 
 .side {
   display: flex;
@@ -151,7 +188,6 @@ ul, ol { padding: 0; list-style: none; }
 @media (max-width: 860px) {
   main { grid-template-columns: minmax(0, 1fr); }
   .maps { position: static; }
-  .maps svg { height: auto; }
   .has-demo .maps { padding: 1rem; }
   .side { padding: 1rem; }
 }

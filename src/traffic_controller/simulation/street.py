@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from traffic_controller.domains.control.models import Light
-from traffic_controller.shared.movements import Movement
+from traffic_controller.shared.movements import ALL_MOVEMENTS, Movement
 from traffic_controller.simulation.traffic import Road
 
 
@@ -20,6 +20,7 @@ class Street:
         self._road = Road({})
         self._passed = 0
         self._passed_wait = 0.0
+        self.departures = {movement: 0 for movement in ALL_MOVEMENTS}
 
     def queue_lengths(self) -> dict[Movement, int]:
         return self._road.queue_lengths()
@@ -28,7 +29,10 @@ class Street:
         self._road.add_vehicle(movement, now)
 
     def step(self, lights: Mapping[Movement, Light], now: float) -> None:
+        before = self.queue_lengths()
         self._road.release(lights, now)
+        for movement, count in self.queue_lengths().items():
+            self.departures[movement] += before[movement] - count
         self._passed += len(self._road.finished_waits)
         self._passed_wait += sum(self._road.finished_waits)
         self._road.finished_waits.clear()  # a long demo must not fill memory

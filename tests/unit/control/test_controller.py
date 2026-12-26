@@ -306,3 +306,12 @@ def test_algorithm_failure_in_smart_mode_is_reported_as_fixed(monkeypatch):
 
     assert run(controller, NS_QUEUE, 12, 12).stage is Stage.YELLOW
     assert controller.mode is ControlMode.FIXED
+
+
+def test_load_grows_with_vehicles_and_waiting_time():
+    controller, _ = make_controller()  # created at t=-3
+    run(controller, NS_QUEUE, 0, 10)
+    load = controller.load({NORTH_THROUGH: 5, EAST_THROUGH: 5}, now=57)
+
+    assert load[EAST_THROUGH] == 5 * (1 + 60 / 60)
+    assert 5 < load[NORTH_THROUGH] < load[EAST_THROUGH]

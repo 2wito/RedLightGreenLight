@@ -5,15 +5,17 @@ import pytest
 from traffic_controller.domains.control.models import Light
 from traffic_controller.domains.control.settings import ControlSettings
 from traffic_controller.domains.intersection.phases import Phase
+from traffic_controller.shared.clock import SystemClock
 from traffic_controller.shared.movements import ALL_MOVEMENTS, Approach
 from traffic_controller.simulation.demo import MAX_QUEUE, DemoTraffic
+from traffic_controller.simulation.demo_clock import DemoClock
 from traffic_controller.simulation.street import Street, StreetStats
 
 RED = {movement: Light.RED for movement in ALL_MOVEMENTS}
 GREEN = {movement: Light.GREEN for movement in ALL_MOVEMENTS}
 
 
-class FakeClock:
+class FakeClock(SystemClock):
     time = 0.0
 
     def now(self):
@@ -28,7 +30,7 @@ class Bench:
         self.demo = DemoTraffic(
             self.readings.append,
             lambda: self.lights,
-            self.clock,
+            DemoClock(self.clock),
             ControlSettings(),
             seed=1,
         )
@@ -196,3 +198,32 @@ def test_fixed_intersection_really_serves_its_vehicles(bench):
 
     # Balanced traffic is within its capacity, so most vehicles get through.
     assert stats.passed > 5 * stats.waiting
+
+
+def test_added_vehicles_join_both_intersections_on_that_side(bench):
+    assert bench.demo.add_vehicles(Approach.EAST, 10) == 10
+
+    for street in (bench.demo.smart, bench.demo.fixed):
+        queues = street.queue_lengths()
+        assert sum(queues.values()) == 10
+        assert {m.approach for m, n in queues.items() if n} == {Approach.EAST}
+
+
+def test_a_full_side_takes_no_more_vehicles(bench):
+    added = sum(bench.demo.add_vehicles(Approach.EAST, 20) for _ in range(50))
+    queues = bench.demo.smart.queue_lengths()
+
+    assert added == sum(queues.values()) < 1000
+    assert max(queues.values()) == MAX_QUEUE
+
+
+def test_departures_are_counted_per_lane_and_never_reset():
+    street = Street()
+    lane = ALL_MOVEMENTS[0]
+    street.add_vehicle(lane, 0)
+    for now in range(4):
+        street.step(GREEN, now)
+    street.reset_stats()
+
+    assert street.departures[lane] == 1
+    assert sum(street.departures.values()) == 1

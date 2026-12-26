@@ -21,10 +21,11 @@ from traffic_controller.domains.intersection.conflicts import find_conflicts
 from traffic_controller.domains.intersection.phases import Phase
 from traffic_controller.domains.prioritization.models import SelectionReason
 from traffic_controller.main import create_app
+from traffic_controller.shared.clock import SystemClock
 from traffic_controller.shared.movements import Approach, Movement, Turn
 
 
-class FastClock:
+class FastClock(SystemClock):
     """Runs 100 times faster than real time."""
 
     def now(self):

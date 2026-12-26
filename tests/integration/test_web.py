@@ -26,6 +26,10 @@ def make_client(tmp_path, demo):
         ("/app.js", "text/javascript"),
         ("/intersection.js", "text/javascript"),
         ("/labels.js", "text/javascript"),
+        ("/lane.js", "text/javascript"),
+        ("/traffic.js", "text/javascript"),
+        ("/geometry.js", "text/javascript"),
+        ("/demo.js", "text/javascript"),
         ("/alerts.js", "text/javascript"),
         ("/comparison.js", "text/javascript"),
     ],
@@ -49,12 +53,14 @@ def test_demo_can_be_controlled(tmp_path):
         "profile": "overload",
         "sensors_connected": False,
         "blocked_approach": "north",
+        "speed": 10,
     }
     with make_client(tmp_path, demo=True) as client:
         assert client.get("/demo").json() == {
             "profile": "balanced",
             "sensors_connected": True,
             "blocked_approach": None,
+            "speed": 1,
         }
         assert client.put("/demo", json=change).json() == change
         assert client.get("/demo").json() == change
@@ -109,9 +115,9 @@ def test_comparison_shows_both_intersections(tmp_path):
         client.app.state.system.demo.step()
         comparison = client.get("/demo/comparison").json()
 
-    stats = {"waiting", "passed", "average_wait"}
-    assert set(comparison["smart_stats"]) == stats
-    assert set(comparison["fixed_stats"]) == stats
+    street = {"waiting", "passed", "average_wait", "queues", "departures"}
+    assert set(comparison["smart_street"]) == street
+    assert set(comparison["fixed_street"]) == street
     assert comparison["fixed"]["stage"] == "all_red"
     assert comparison["fixed"]["lights"]["north"]["left"] == "red"
     assert comparison["fixed"]["vehicles"].keys() == {
@@ -120,3 +126,43 @@ def test_comparison_shows_both_intersections(tmp_path):
         "south",
         "west",
     }
+
+
+@pytest.mark.parametrize("speed", [0, 11, 1.5, "fast"])
+def test_impossible_speed_is_rejected(tmp_path, speed):
+    body = {"profile": "quiet", "sensors_connected": True, "speed": speed}
+    with make_client(tmp_path, demo=True) as client:
+        assert client.put("/demo", json=body).status_code == 422
+        assert client.get("/demo").json()["profile"] == "balanced"
+
+
+def test_vehicles_can_be_added_from_the_page(tmp_path):
+    body = {"approach": "west", "count": 20}
+    with make_client(tmp_path, demo=True) as client:
+        assert client.post("/demo/vehicles", json=body).json() == {"added": 20}
+        comparison = client.get("/demo/comparison").json()
+
+    for street in ("smart_street", "fixed_street"):
+        assert sum(comparison[street]["queues"]["west"].values()) == 20
+    assert comparison["fixed"]["loads"]["west"] >= 20
+    assert comparison["fixed"]["loads"]["north"] == 0
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"approach": "west", "count": 0},
+        {"approach": "west", "count": 21},
+        {"approach": "up", "count": 1},
+    ],
+)
+def test_impossible_additions_are_rejected(tmp_path, body):
+    with make_client(tmp_path, demo=True) as client:
+        assert client.post("/demo/vehicles", json=body).status_code == 422
+
+
+def test_time_cannot_be_changed_without_the_demo(tmp_path):
+    body = {"profile": "quiet", "sensors_connected": True, "speed": 10}
+    with make_client(tmp_path, demo=False) as client:
+        assert client.put("/demo", json=body).status_code in {404, 405}
+        assert type(client.app.state.system.clock) is SystemClock

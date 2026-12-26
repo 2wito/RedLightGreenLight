@@ -21,7 +21,7 @@ function verdict(smart, fixed) {
   return `בצומת החכם ההמתנה הממוצעת ${word} ב־${Math.abs(change)}%.`;
 }
 
-export function showComparison({ smart_stats: smart, fixed_stats: fixed }) {
+export function showComparison({ smart_street: smart, fixed_street: fixed }) {
   showStats("smart-stats", smart);
   showStats("fixed-stats", fixed);
   byId("verdict").textContent = verdict(smart, fixed);

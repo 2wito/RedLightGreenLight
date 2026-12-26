@@ -34,6 +34,7 @@ from traffic_controller.domains.prioritization.models import (
     PhaseSelection,
     SelectionReason,
 )
+from traffic_controller.domains.prioritization.scoring import score_movement
 from traffic_controller.domains.prioritization.selector import select_phase
 from traffic_controller.shared.movements import ALL_MOVEMENTS, Movement
 
@@ -77,6 +78,16 @@ class TrafficController:
     def stage_seconds(self, now: float) -> float:
         """How long the current light has been showing."""
         return self._machine.stage_elapsed(now)
+
+    def load(
+        self, vehicles: Mapping[Movement, int], now: float
+    ) -> dict[Movement, float]:
+        """How urgently each movement needs green, as the algorithm sees it."""
+        demand = self._waits.build_demand(vehicles, now)
+        return {
+            movement: score_movement(item, self._priority)
+            for movement, item in demand.items()
+        }
 
     @property
     def emergencies(self) -> tuple[EmergencyRequest, ...]:
